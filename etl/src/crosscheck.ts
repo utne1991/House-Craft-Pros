@@ -9,8 +9,15 @@
 // covered separately by the unit tests.
 //
 // Output (repo, no PII — only license numbers, trade/status, and per-field
-// pass/fail booleans): etl/evidence/crosscheck-2026-11-25.json
+// pass/fail booleans): etl/evidence/crosscheck-<run-date>.json
 // A detailed value-level diff (for debugging) stays in /tmp only.
+//
+// The re-normalization as-of date comes from the DB itself
+// (licenses.status_as_of per trade — the date the ETL run used), never a
+// hardcoded date: TDLR status is inferred from expiration_date >= as-of,
+// so a stale as-of flips licenses that expired in between and reports
+// false failures (found Sprint 03, 14/12/2026: hardcoded 2026-11-24 vs
+// status_as_of 2026-12-14 gave 98/100 with both failures license_status).
 //
 // Usage: node src/crosscheck.ts [--staging /tmp/hcp-etl]
 
@@ -163,14 +170,39 @@ function main(): void {
     dbBusinessIdByKey.set(`${row.trade}\n${row.license_type}\n${row.license_number}`, businessId);
   }
 
-  // 2. Re-parse + re-normalize the source CSVs.
+  // 2. Re-parse + re-normalize the source CSVs. As-of/file dates per source
+  // come from the DB (status_as_of the ETL actually used; file_date of the
+  // latest succeeded run, NULL for --file loads) — see header note.
+  const asOfOut = execFileSync(
+    "su",
+    [
+      "postgres",
+      "-c",
+      "psql -d housecraftpros -v ON_ERROR_STOP=1 -qAt -F '|' -c \"SELECT ds.code, count(DISTINCT l.status_as_of), min(l.status_as_of), (SELECT ir.file_date FROM ingestion_runs ir WHERE ir.source_id = ds.id AND ir.status = 'succeeded' ORDER BY ir.started_at DESC LIMIT 1) FROM licenses l JOIN data_sources ds ON ds.id = l.source_id GROUP BY ds.code, ds.id;\"",
+    ],
+    { encoding: "utf8" },
+  );
+  const asOfByCode = new Map<string, { asOfDate: string; fileDate: string | null }>();
+  for (const line of asOfOut.split("\n")) {
+    if (line === "") continue;
+    const [code, distinctCount, asOfDate, fileDate] = line.split("|");
+    if (Number(distinctCount) !== 1) {
+      throw new Error(
+        `crosscheck: source ${code} has ${distinctCount} distinct status_as_of values; ` +
+          "re-normalizing with a single as-of date would be ambiguous — reload or extend the check",
+      );
+    }
+    asOfByCode.set(code, { asOfDate, fileDate: fileDate === "" ? null : fileDate });
+  }
   const byStratum = new Map<string, NormalizedRecord[]>();
   for (const src of SOURCES) {
+    const dates = asOfByCode.get(src.code);
+    if (!dates) throw new Error(`crosscheck: no licenses in DB for source ${src.code}`);
     const text = readFileSync(src.file, "utf8");
     const parsed = parseCsv(text);
     const ctx: NormalizeContext = {
-      asOfDate: src.code === "tsbpe-rmp" ? "2026-11-25" : "2026-11-24",
-      fileDate: src.code === "tsbpe-rmp" ? null : "2026-11-24",
+      asOfDate: dates.asOfDate,
+      fileDate: dates.fileDate,
       fileName: src.file.split("/").pop() as string,
       sha256: "0".repeat(64),
       sourceCode: src.code,
@@ -329,12 +361,17 @@ function main(): void {
       "Stratified sample (100) across trade x status; each sampled license compared field-by-field (license number/type/subtype, dates, status, verification, status source, holder, business name/phone/address/county, endorsements, insurance) against its re-parsed source CSV row. Business contact fields compared only for single-license businesses (merged businesses may legitimately carry a sibling's contact). No PII values in this file — pass/fail booleans only.",
     sample_count: samples.length,
     samples,
-    source: "PostgreSQL housecraftpros vs fresh CSVs downloaded 25/11/2026",
+    source:
+      "PostgreSQL housecraftpros vs staged source CSVs (status_as_of per source from DB; see as_of_by_source)",
+    as_of_by_source: Object.fromEntries(asOfByCode),
     summary: { fail: samples.length - passed, pass: passed },
   };
   const outDir = join("evidence");
   mkdirSync(outDir, { recursive: true });
-  const outPath = join(outDir, "crosscheck-2026-11-25.json");
+  const outPath = join(
+    outDir,
+    `crosscheck-${new Date().toISOString().slice(0, 10)}.json`,
+  );
   writeFileSync(outPath, JSON.stringify(report, null, 2), "utf8");
   console.log(
     JSON.stringify(

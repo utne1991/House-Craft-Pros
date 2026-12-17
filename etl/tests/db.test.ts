@@ -302,6 +302,10 @@ describe("database load (scratch DB, fixture CSVs)", () => {
     );
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /backup\/restore OK: 14\/14 tables match/);
-    assert.ok(existsSync(join(outDir, `${TEST_DB}-2026-11-25.dump`)));
+    assert.ok(
+      existsSync(
+        join(outDir, `${TEST_DB}-${new Date().toISOString().slice(0, 10)}.dump`),
+      ),
+    );
   });
 });

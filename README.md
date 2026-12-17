@@ -1,6 +1,6 @@
 # House Craft Pros — Verified Trades Directory (Texas MVP)
 
-**Trạng thái:** GO đã chốt (có điều kiện) 24/11/2026 · Sprint 00 xong 25/11 (spec v2, chờ Owner duyệt). Chưa có code, chưa deploy.
+**Trạng thái:** GO đã chốt (có điều kiện) 24/11/2026 · Sprint 00–02 xong · Sprint 03 (14/12/2026): app Next.js 16 + route `/verify/` chạy LOCAL trên Postgres rebuild, chưa deploy, chưa merge. Chạy local: `npm install`, copy `.env.example` → `.env.local` điền `DATABASE_URL`, `npm run dev` → http://localhost:3000/verify/ · chi tiết + known gaps: `docs/specs/sprint-03/verify-route.md`.
 **Stack đã chốt:** Next.js 16 + TypeScript + Supabase/PostgreSQL + GitHub + Vercel + Cloudflare + GoDaddy (tái dùng logic FarmDirect — KHÔNG dùng Astro + VPS/Coolify, xem `docs/spec-mvp-texas-v2.md` §2).
 **Ngân sách:** $0 chỉ là ngân sách thử nghiệm/validation; ngân sách vận hành thương mại quyết **trước public production, không đợi đến khi monetize** (Vercel Pro $20/tháng hoặc Cloudflare Workers Paid $5/tháng qua OpenNext — xem `docs/spec-mvp-texas-v2.md` §2.2).
 **Còn chờ Owner:** tên miền (đề xuất không dùng subdomain hubercenter) + duyệt spec v2.

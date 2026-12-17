@@ -23,6 +23,15 @@
 // - keep-separate: records one 'rejected_no_merge' decision; no data moves.
 // - A cluster whose latest decision is not held_ambiguous (already decided
 //   by a human, or merged by the ETL) cannot be decided again.
+// - "Latest" tie-break: a split cluster gets a merged/rejected decision for
+//   the evidenced subgroup AND a held_ambiguous decision for the remainder
+//   in the SAME ETL transaction, so both rows share decided_at (now() is
+//   transaction time). At equal decided_at the held row must win — the
+//   remainder is still awaiting review. Breaking the tie on id (a random
+//   UUID) made queue membership nondeterministic (found Sprint 03,
+//   14/12/2026: 3 review tests failed and the real queue measured 962
+//   instead of 965). A human decision is a later transaction, so its
+//   decided_at is strictly later and still wins.
 // - Everything runs locally against the local Postgres (psql via pg.ts).
 //   No deploy, no production database.
 
@@ -116,7 +125,7 @@ export function listHeldClusters(db: string = DB_NAME, limit = 50): HeldClusterS
        SELECT cluster_key, decided_at FROM (
          SELECT DISTINCT ON (cluster_key) cluster_key, decided_at, decision
          FROM dedupe_decisions
-         ORDER BY cluster_key, decided_at DESC, id DESC
+         ORDER BY cluster_key, decided_at DESC, (decision = 'held_ambiguous') DESC, id DESC
        ) latest
        WHERE decision = 'held_ambiguous'
        ORDER BY decided_at ASC
@@ -145,7 +154,7 @@ export function showCluster(db: string, clusterKey: string): ClusterDetail {
        SELECT decided_at::text AS decided_at, decided_by, decision, rationale
        FROM dedupe_decisions
        WHERE cluster_key = ${sqlQuote(clusterKey)}
-       ORDER BY decided_at DESC, id DESC
+       ORDER BY decided_at DESC, (decision = 'held_ambiguous') DESC, id DESC
        LIMIT 1
      ) t;`,
   );

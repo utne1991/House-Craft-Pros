@@ -7,8 +7,10 @@
 // Rules enforced here (spec v2 §5, AGENTS.md rule 3):
 // - license_status and verification_level are NEVER collapsed: the output
 //   always carries both, plus license_status_source and status_as_of.
-// - Nothing is labelled "Verified": the display note always says the status
-//   is "as reported in [source] on [date]", with a link to re-check on .gov.
+// - Nothing is labelled "Verified": the display note names our copy of
+//   the agency file and the date it was loaded (status_as_of is the load
+//   date when file_date is unknown — never claim the file itself is
+//   dated that day; QA F-M1), with a link to re-check on .gov.
 // - A license number that is not found returns found:false + guidance to
 //   check on .gov; the tool never invents a result.
 // - A name that matches more than one business returns ALL matches with
@@ -113,12 +115,12 @@ function displayNote(
 ): string {
   const agency = GOV_AGENCY[trade];
   if (verificationLevel === "authority-confirmed") {
-    return `License status as reported by ${agency} (source status field) on ${statusAsOf}. Re-check on the .gov lookup page before hiring.`;
+    return `License status as reported by ${agency} in the source status field in our copy of the ${agency} license file (loaded ${statusAsOf}; status as of that date). Re-check on the .gov lookup page before hiring.`;
   }
   if (verificationLevel === "inferred") {
-    return `License status as reported in the ${agency} license file dated ${statusAsOf} — inferred from the expiration date, not yet confirmed against a live .gov lookup. A license that has not expired can still be suspended or revoked. Re-check on the .gov lookup page before hiring.`;
+    return `License status as reported in our copy of the ${agency} license file (loaded ${statusAsOf}; status inferred as of that date) — inferred from the expiration date, not yet confirmed against a live .gov lookup. A license that has not expired can still be suspended or revoked. Re-check on the .gov lookup page before hiring.`;
   }
-  return `License status could not be determined from the ${agency} file dated ${statusAsOf}. Re-check on the .gov lookup page before hiring.`;
+  return `License status could not be determined from our copy of the ${agency} license file (loaded ${statusAsOf}; status as of that date). Re-check on the .gov lookup page before hiring.`;
 }
 
 interface MatchRow {
